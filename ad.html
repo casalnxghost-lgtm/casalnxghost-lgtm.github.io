@@ -17,6 +17,8 @@
     (() => {
       const qs = new URLSearchParams(location.search);
       window.ADVIVERSE_DEBUG = qs.get("debug") === "1";
+      window.ADVIVERSE_MAX_AC = 0; // contextual-only: never personalize
+      window.ADVIVERSE_MIN_AC = 0; // allow contextual serving without consent
       const send = (type, detail = {}) => {
         try { parent.postMessage({ source: "ghost-adviverse", type, ...detail }, "*"); } catch {}
       };
