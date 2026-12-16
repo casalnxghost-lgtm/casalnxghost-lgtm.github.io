@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Ghost Ads</title>
+  <style>
+    html,body{width:100%;height:100%;margin:0;background:#07070a;color:#d8d8df;font-family:Inter,Segoe UI,Arial,sans-serif;overflow:hidden}
+    #boot{position:fixed;inset:0;display:grid;place-items:center;background:#07070a}
+    #boot>div{text-align:center;opacity:.72}
+    #boot strong{display:block;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#a78bfa;margin-bottom:8px}
+    #boot span{font-size:12px;color:#8b8b96}
+    body.ad-visible #boot{display:none}
+  </style>
+  <script>
+    (() => {
+      const qs = new URLSearchParams(location.search);
+      window.ADVIVERSE_DEBUG = qs.get("debug") === "1";
+      const send = (type, detail = {}) => {
+        try { parent.postMessage({ source: "ghost-adviverse", type, ...detail }, "*"); } catch {}
+      };
+
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const response = await originalFetch(...args);
+        try {
+          const url = String(args[0]?.url || args[0] || "");
+          if (url.includes("serve.adviverse.com/ad?")) {
+            send(response.status === 204 ? "nofill" : "serve", {
+              status: response.status,
+              reason: response.headers.get("x-adviverse-nofill") || ""
+            });
+          }
+        } catch {}
+        return response;
+      };
+
+      let seenInterstitial = false;
+      const scan = () => {
+        const interstitial = document.querySelector(".adnet-interstitial");
+        if (interstitial && !seenInterstitial) {
+          seenInterstitial = true;
+          document.body.classList.add("ad-visible");
+          send("shown");
+          return;
+        }
+        if (!interstitial && seenInterstitial) {
+          seenInterstitial = false;
+          send("closed");
+        }
+      };
+
+      addEventListener("DOMContentLoaded", () => {
+        new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
+        scan();
+        send("ready");
+      });
+      addEventListener("error", (event) => send("error", { message: String(event.message || "page_error") }));
+    })();
+  </script>
+</head>
+<body>
+  <div id="boot"><div><strong>Publicidade</strong><span>Buscando anúncio disponível…</span></div></div>
+  <script async src="https://serve.adviverse.com/sdk/v1.js" data-tag="tk_72611f9cff22dd8229"></script>
+</body>
+</html>
