@@ -11,48 +11,35 @@
     #boot>div{text-align:center;opacity:.72}
     #boot strong{display:block;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#a78bfa;margin-bottom:8px}
     #boot span{font-size:12px;color:#8b8b96}
+    #slot{width:300px;height:250px;max-width:100%;margin:auto}
     body.ad-visible #boot{display:none}
   </style>
   <script>
     (() => {
       const qs = new URLSearchParams(location.search);
       window.ADVIVERSE_DEBUG = qs.get("debug") === "1";
-      window.ADVIVERSE_MAX_AC = 0; // contextual-only: never personalize
-      window.ADVIVERSE_MIN_AC = 0; // allow contextual serving without consent
+      window.ADVIVERSE_MAX_AC = 0;
+      window.ADVIVERSE_MIN_AC = 0;
+
       const send = (type, detail = {}) => {
         try { parent.postMessage({ source: "ghost-adviverse", type, ...detail }, "*"); } catch {}
       };
 
-      const originalFetch = window.fetch.bind(window);
-      window.fetch = async (...args) => {
-        const input = args[0];
-          const rawUrl = String(input?.url || input || "");
-          const init = { ...(args[1] || {}) };
-          if (rawUrl.startsWith("https://serve.adviverse.com/")) init.credentials = "omit";
-          const response = await originalFetch(input, init);
-        try {
-          const url = String(args[0]?.url || args[0] || "");
-          if (url.includes("serve.adviverse.com/ad?")) {
-            send(response.status === 204 ? "nofill" : "serve", {
-              status: response.status,
-              reason: response.headers.get("x-adviverse-nofill") || ""
-            });
-          }
-        } catch {}
-        return response;
-      };
-
       let seenInterstitial = false;
+      let settled = false;
+
       const scan = () => {
         const interstitial = document.querySelector(".adnet-interstitial");
         if (interstitial && !seenInterstitial) {
           seenInterstitial = true;
+          settled = true;
           document.body.classList.add("ad-visible");
           send("shown");
           return;
         }
         if (!interstitial && seenInterstitial) {
           seenInterstitial = false;
+          document.body.classList.remove("ad-visible");
           send("closed");
         }
       };
@@ -61,13 +48,24 @@
         new MutationObserver(scan).observe(document.body, { childList: true, subtree: true });
         scan();
         send("ready");
+        setTimeout(() => {
+          if (!settled && !seenInterstitial) {
+            settled = true;
+            send("nofill", { reason: "no_creative_after_timeout" });
+          }
+        }, 7000);
       });
-      addEventListener("error", (event) => send("error", { message: String(event.message || "page_error") }));
+
+      addEventListener("error", (event) => {
+        send("error", { message: String(event.message || "page_error") });
+      });
     })();
   </script>
 </head>
 <body>
   <div id="boot"><div><strong>Publicidade</strong><span>Buscando anúncio disponível…</span></div></div>
-  <script async src="https://serve.adviverse.com/sdk/v1.js" data-tag="tk_72611f9cff22dd8229"></script>
+  <div id="slot">
+    <script async src="https://serve.adviverse.com/sdk.js" data-tag="tk_72611f9cff22dd8229"></script>
+  </div>
 </body>
 </html>
